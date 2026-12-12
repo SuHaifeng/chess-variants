@@ -11,6 +11,8 @@ and online multiplayer can be added without rewriting the core.
 npm install
 npm run dev        # http://localhost:5173
 npm test           # engine tests, including perft
+npm run bench      # perft suite with node counts and nodes/second
+npm run perft -- --fen "<FEN>" --depth 5 [--divide]
 npm run typecheck
 npm run build
 ```
@@ -64,22 +66,38 @@ tests/               Vitest suites (perft, FEN, game rules)
   A Stockfish worker, a built-in search, or a WebSocket opponent should all fit
   this shape.
 
+### Engine performance baseline
+
+`npm run bench` runs perft on the five standard reference positions (12.15M
+nodes in total) and fails if any count is wrong. On a 4-core Linux VM with
+Node 22 the current engine does about **0.95M nodes/second** (about 13 s for the
+suite). It is a straightforward mailbox generator that copies the board on
+every move and tests legality by making each move and looking for attacks on
+the king, so there is a lot of headroom.
+
 ### Known limitations (deliberate starting points)
 
 - `Position` models a single board with no piece pockets, so drop variants
   (Crazyhouse, Bughouse) will need the model extended.
 - Castling assumes the king starts on the e-file and rooks on a/h, and FEN only
   understands `KQkq`. Chess960 needs both generalised (X-FEN / Shredder-FEN).
-- The computer opponent is random. There is no search, no evaluation and no
-  Stockfish integration yet.
+- Move generation is correct but slow (see above), there is no Zobrist hashing,
+  and there is no search or evaluation: the computer opponent is random.
 - PGN can be exported but not imported, and you cannot step back through the
   moves of a game to review them.
 - No clocks, no persistence, no server.
 
 ## Roadmap
 
-1. Antichess and Fischer Random as the first two non-classic variants.
-2. Crazyhouse drops, then Bughouse (two linked boards, partner piece transfer, clocks).
-3. Single-player against Stockfish (WASM in a Web Worker) plus a built-in engine for variants Stockfish does not support.
-4. Game analysis: PGN import, move review, evaluation bar, best-line display and mistake detection.
-5. Online multiplayer with a Node server that validates moves using this same engine.
+The core of the project is its own engine: move generation, search and
+evaluation written here, for classic chess and the variants.
+
+1. Fast move generation: make/unmake, legal generation with pin and check masks,
+   Zobrist hashing, generalised castling for Chess960. Checked with perft.
+2. Search and evaluation: alpha-beta with iterative deepening, transposition
+   table, quiescence and pruning, plus a UCI front end. Checked with tactical
+   test suites and fixed-depth timing.
+3. A match runner that plays the engine against a reference engine (Stockfish,
+   strength-limited) and against its own earlier versions, with Elo estimates and SPRT.
+4. Variant engines: Antichess and Crazyhouse move generation, search and evaluation.
+5. Game analysis on top of our own engine, then online multiplayer and Bughouse.
